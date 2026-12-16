@@ -1,34 +1,81 @@
-version: '3.8'
+# Sistema de Eventos Deportivos desplegado en 3 nodos (uno por capa)
+#
+#   Navegador -> [Nodo 1: Presentación :8000] --HTTP/JSON--> [Nodo 2: Negocio :8001] --SQL--> [Nodo 3: Datos PostgreSQL]
+#
+# Integrante 1 = Presentación · Integrante 2 = Lógica de negocio · Integrante 3 = Datos
+
+x-django: &django
+  build: .
+  image: eventos-deportivos:latest
+  restart: unless-stopped
+  networks: [red-capas]
+
+x-db-env: &db-env
+  POSTGRES_HOST: nodo3-datos
+  POSTGRES_DB: eventos_db
+  POSTGRES_USER: eventos_user
+  POSTGRES_PASSWORD: eventos_pass
 
 services:
-  web:
-    build: .
-    command: python manage.py runserver 0.0.0.0:8000
-    volumes:
-      - .:/app
-      - static_volume:/app/staticfiles
-    ports:
-      - "8000:8000"
-    environment:
-      - DEBUG=1
-      - SECRET_KEY=django-insecure-change-in-production
-    depends_on:
-      - db
-    restart: unless-stopped
 
-  db:
+  # ---------- NODO 3: CAPA DE DATOS (Integrante 3) ----------
+  nodo3-datos:
     image: postgres:15-alpine
+    container_name: nodo3-datos
+    environment:
+      POSTGRES_DB: eventos_db
+      POSTGRES_USER: eventos_user
+      POSTGRES_PASSWORD: eventos_pass
+    # Registra cada sentencia SQL en el log para ver llegar las consultas del Nodo 2
+    command: ["postgres", "-c", "log_statement=all", "-c", "log_line_prefix=[NODO 3 DATOS] "]
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    environment:
-      - POSTGRES_DB=eventos_db
-      - POSTGRES_USER=eventos_user
-      - POSTGRES_PASSWORD=eventos_pass
-    ports:
-      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eventos_user -d eventos_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
     restart: unless-stopped
+    networks: [red-capas]
+
+  # ---------- NODO 2: CAPA DE LÓGICA DE NEGOCIO (Integrante 2) ----------
+  nodo2-negocio:
+    <<: *django
+    container_name: nodo2-negocio
+    environment:
+      <<: *db-env
+      NODE_ROLE: negocio
+      DJANGO_SUPERUSER_USERNAME: admin
+      DJANGO_SUPERUSER_EMAIL: admin@example.com
+      DJANGO_SUPERUSER_PASSWORD: admin123
+    ports:
+      - "8001:8001"
+    depends_on:
+      nodo3-datos:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/api/salud/')"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # ---------- NODO 1: CAPA DE PRESENTACIÓN (Integrante 1) ----------
+  nodo1-presentacion:
+    <<: *django
+    container_name: nodo1-presentacion
+    environment:
+      <<: *db-env  # solo para los módulos originales y el admin; Equipos va por la API
+      NODE_ROLE: presentacion
+      NEGOCIO_API_URL: http://nodo2-negocio:8001/api
+    ports:
+      - "${WEB_PORT:-8000}:8000"
+    depends_on:
+      nodo2-negocio:
+        condition: service_healthy
+
+networks:
+  red-capas:
+    name: red-capas
 
 volumes:
   postgres_data:
-  static_volume:
-

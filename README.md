@@ -128,6 +128,55 @@ python manage.py runserver
    - Aplicación web: http://127.0.0.1:8000/
    - Panel de administración: http://127.0.0.1:8000/admin/
 
+## Despliegue en 3 nodos con Docker (módulo Equipos)
+
+Cada capa corre en su propio contenedor (nodo) y hay un integrante responsable de cada una:
+
+```
+ Navegador
+    │  HTTP (HTML)
+    ▼
+┌──────────────────────────────┐  Integrante 1
+│ NODO 1 · nodo1-presentacion  │  vistas, formularios, templates
+│ :8000                        │  eventos/views.py · eventos/clients.py
+└──────────────┬───────────────┘
+               │  HTTP / JSON  (http://nodo2-negocio:8001/api)
+               ▼
+┌──────────────────────────────┐  Integrante 2
+│ NODO 2 · nodo2-negocio       │  reglas de negocio + API
+│ :8001                        │  eventos/services.py · eventos/api.py
+└──────────────┬───────────────┘
+               │  SQL (repositorios)
+               ▼
+┌──────────────────────────────┐  Integrante 3
+│ NODO 3 · nodo3-datos         │  PostgreSQL 15
+│ (solo red interna)           │  eventos/models.py · eventos/repositories.py
+└──────────────────────────────┘
+```
+
+Una sola imagen sirve para los nodos Django: la variable `NODE_ROLE` (`presentacion` / `negocio`) decide qué rutas publica cada uno.
+
+```bash
+docker compose up --build -d   # levanta los 3 nodos (datos → negocio → presentación)
+docker compose ps              # estado de cada nodo
+docker compose logs -f nodo2-negocio
+docker compose down -v         # detener y borrar datos
+```
+
+- Web: http://localhost:8000 (si el 8000 está ocupado: `WEB_PORT=8080 docker compose up -d`)
+- API de negocio: http://localhost:8001/api/equipos/
+- Admin: http://localhost:8000/admin (usuario `admin`, contraseña `admin123`, solo para la demo)
+- Al arrancar, el nodo 2 aplica las migraciones y carga deportes y participantes de ejemplo.
+
+**Equipos / Clubes: reglas de negocio**
+- Nombre obligatorio y único (sin distinguir mayúsculas); ciudad y deporte válidos obligatorios.
+- La fecha de fundación no puede estar en el futuro; el máximo de jugadores va de 1 a 50.
+- La plantilla no puede superar el máximo de jugadores.
+- Un jugador solo puede pertenecer a un equipo por deporte.
+- No se puede cambiar el deporte de un equipo con jugadores ni bajar el máximo por debajo de la plantilla actual.
+
+> Las páginas de Equipos usan exclusivamente la API del nodo 2. Los módulos originales (Deportes, Eventos y Participantes) y el admin siguen accediendo a la base desde el nodo 1, como en la versión inicial.
+
 ## Estructura del Proyecto
 
 ```
