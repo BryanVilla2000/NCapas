@@ -173,3 +173,7 @@ LOGGING = {
         'nodos': {'handlers': ['consola'], 'level': 'INFO', 'propagate': False},
     },
 }
+
+# Bootstrap usa "alert-danger" (Django etiqueta los errores como "error")
+from django.contrib.messages import constants as message_constants  # noqa: E402
+MESSAGE_TAGS = {message_constants.ERROR: 'danger'}
