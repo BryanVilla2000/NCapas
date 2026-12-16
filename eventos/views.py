@@ -321,3 +321,100 @@ def home(request):
         'eventos_futuros': EventoService.obtener_futuros()[:5],
     }
     return render(request, 'eventos/home.html', context)
+
+
+# ==================== VISTAS PARA EQUIPOS (Nodo 1 -> Nodo 2) ====================
+# Estas vistas NO usan modelos ni servicios directamente: piden todo al nodo de
+# negocio mediante NegocioApiClient.
+
+from functools import wraps  # noqa: E402
+
+from .clients import NegocioApiClient, RecursoNoEncontrado, ServicioNoDisponible  # noqa: E402
+from .forms import EquipoForm  # noqa: E402
+
+
+def con_nodo_negocio(vista):
+    """Muestra una página de error si el Nodo 2 no responde o el recurso no existe"""
+    @wraps(vista)
+    def envoltura(request, *args, **kwargs):
+        try:
+            return vista(request, *args, **kwargs)
+        except ServicioNoDisponible as e:
+            return render(request, 'eventos/error_nodo.html', {'mensaje': str(e)}, status=503)
+        except RecursoNoEncontrado as e:
+            messages.error(request, str(e))
+            return redirect('eventos:lista_equipos')
+    return envoltura
+
+
+@con_nodo_negocio
+def lista_equipos(request):
+    equipos = NegocioApiClient.listar_equipos()
+    return render(request, 'eventos/lista_equipos.html', {'equipos': equipos})
+
+
+@con_nodo_negocio
+def crear_equipo(request):
+    form = EquipoForm(request.POST or None, deportes=NegocioApiClient.listar_deportes())
+    if request.method == 'POST' and form.is_valid():
+        try:
+            equipo = NegocioApiClient.crear_equipo(form.a_json())
+            messages.success(request, f'Equipo "{equipo["nombre"]}" creado exitosamente.')
+            return redirect('eventos:detalle_equipo', pk=equipo['id'])
+        except ValidationError as e:
+            messages.error(request, ' '.join(e.messages))
+    return render(request, 'eventos/crear_equipo.html', {'form': form})
+
+
+@con_nodo_negocio
+def editar_equipo(request, pk):
+    equipo = NegocioApiClient.obtener_equipo(pk)
+    inicial = {
+        'nombre': equipo['nombre'],
+        'deporte': equipo['deporte']['id'],
+        'ciudad': equipo['ciudad'],
+        'entrenador': equipo['entrenador'],
+        'fecha_fundacion': equipo['fecha_fundacion'],
+        'max_jugadores': equipo['max_jugadores'],
+    }
+    form = EquipoForm(request.POST or None, initial=inicial, deportes=NegocioApiClient.listar_deportes())
+    if request.method == 'POST' and form.is_valid():
+        try:
+            NegocioApiClient.actualizar_equipo(pk, form.a_json())
+            messages.success(request, 'Equipo actualizado exitosamente.')
+            return redirect('eventos:detalle_equipo', pk=pk)
+        except ValidationError as e:
+            messages.error(request, ' '.join(e.messages))
+    return render(request, 'eventos/crear_equipo.html', {'form': form, 'equipo': equipo})
+
+
+@con_nodo_negocio
+def detalle_equipo(request, pk):
+    equipo = NegocioApiClient.obtener_equipo(pk)
+    if request.method == 'POST':
+        seleccion = [int(i) for i in request.POST.getlist('jugadores') if i.isdigit()]
+        try:
+            equipo = NegocioApiClient.asignar_jugadores(pk, seleccion)
+            messages.success(request, f'Plantilla actualizada: {equipo["total_jugadores"]} jugador(es).')
+            return redirect('eventos:detalle_equipo', pk=pk)
+        except ValidationError as e:
+            messages.error(request, ' '.join(e.messages))
+    contexto = {
+        'equipo': equipo,
+        'participantes': NegocioApiClient.listar_participantes(),
+        'ids_jugadores': {j['id'] for j in equipo['jugadores']},
+    }
+    return render(request, 'eventos/detalle_equipo.html', contexto)
+
+
+@con_nodo_negocio
+def eliminar_equipo(request, pk):
+    equipo = NegocioApiClient.obtener_equipo(pk)
+    if request.method == 'POST':
+        try:
+            NegocioApiClient.eliminar_equipo(pk)
+            messages.success(request, f'Equipo "{equipo["nombre"]}" eliminado.')
+            return redirect('eventos:lista_equipos')
+        except ValidationError as e:
+            messages.error(request, ' '.join(e.messages))
+    return render(request, 'eventos/eliminar_equipo.html', {'equipo': equipo})

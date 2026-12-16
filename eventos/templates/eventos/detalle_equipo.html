@@ -1,0 +1,69 @@
+{% extends 'eventos/base.html' %}
+
+{% block title %}{{ equipo.nombre }} - Sistema de Eventos Deportivos{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <h1>{{ equipo.nombre }}</h1>
+        <div class="card mt-4">
+            <div class="card-body">
+                <h5 class="card-title">Información del Equipo</h5>
+                <p><strong>Deporte:</strong> {{ equipo.deporte.nombre }}</p>
+                <p><strong>Ciudad:</strong> {{ equipo.ciudad }}</p>
+                <p><strong>Entrenador:</strong> {{ equipo.entrenador|default:"Sin entrenador" }}</p>
+                <p><strong>Fecha de Fundación:</strong> {{ equipo.fecha_fundacion|date:"d/m/Y"|default:"No registrada" }}</p>
+                <p><strong>Jugadores:</strong> {{ equipo.total_jugadores }} de {{ equipo.max_jugadores }} permitidos</p>
+                <p class="mb-0"><strong>Registrado:</strong> {{ equipo.fecha_creacion|date:"d/m/Y H:i" }}</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-body">
+                <h5 class="card-title">Acciones</h5>
+                <a href="{% url 'eventos:editar_equipo' equipo.id %}" class="btn btn-warning w-100 mb-2">Editar</a>
+                <a href="{% url 'eventos:eliminar_equipo' equipo.id %}" class="btn btn-danger w-100 mb-2">Eliminar</a>
+                <a href="{% url 'eventos:lista_equipos' %}" class="btn btn-secondary w-100">Volver a Lista</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-md-6">
+        <h3>Plantilla actual</h3>
+        {% if equipo.jugadores %}
+        <ul class="list-group">
+            {% for jugador in equipo.jugadores %}
+            <li class="list-group-item">{{ jugador.nombre_completo }} <small class="text-muted">{{ jugador.email }}</small></li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="alert alert-info">El equipo aún no tiene jugadores.</div>
+        {% endif %}
+    </div>
+    <div class="col-md-6">
+        <h3>Asignar jugadores</h3>
+        {% if participantes %}
+        <form method="post">
+            {% csrf_token %}
+            <div class="list-group mb-3">
+                {% for p in participantes %}
+                <label class="list-group-item">
+                    <input class="form-check-input me-2" type="checkbox" name="jugadores" value="{{ p.id }}"
+                           {% if p.id in ids_jugadores %}checked{% endif %}>
+                    {{ p.nombre_completo }}
+                </label>
+                {% endfor %}
+            </div>
+            <button type="submit" class="btn btn-primary">Guardar plantilla</button>
+        </form>
+        {% else %}
+        <div class="alert alert-warning">
+            No hay participantes registrados. <a href="{% url 'eventos:crear_participante' %}">Crear participante</a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

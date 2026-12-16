@@ -27,5 +27,12 @@ urlpatterns = [
     path('eventos/<int:pk>/', views.EventoDetailView.as_view(), name='detalle_evento'),
     path('eventos/<int:pk>/editar/', views.EventoUpdateView.as_view(), name='editar_evento'),
     path('eventos/<int:pk>/eliminar/', views.EventoDeleteView.as_view(), name='eliminar_evento'),
+
+    # Equipos / Clubes (la presentación consulta al nodo de negocio por HTTP)
+    path('equipos/', views.lista_equipos, name='lista_equipos'),
+    path('equipos/crear/', views.crear_equipo, name='crear_equipo'),
+    path('equipos/<int:pk>/', views.detalle_equipo, name='detalle_equipo'),
+    path('equipos/<int:pk>/editar/', views.editar_equipo, name='editar_equipo'),
+    path('equipos/<int:pk>/eliminar/', views.eliminar_equipo, name='eliminar_equipo'),
 ]
 

@@ -153,3 +153,52 @@ class EventoForm(forms.ModelForm):
                 raise ValidationError("No se pueden crear eventos en el pasado")
         return fecha
 
+
+class EquipoForm(forms.Form):
+    """
+    Formulario de Equipo para el Nodo 1 (presentación).
+    No es un ModelForm: la presentación no conoce el modelo; las opciones
+    de deporte llegan desde el Nodo 2.
+    """
+    nombre = forms.CharField(
+        max_length=100, label='Nombre del Equipo / Club',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: Leones FC'})
+    )
+    deporte = forms.TypedChoiceField(
+        coerce=int, label='Deporte',
+        widget=forms.Select(attrs={'class': 'form-select'})
+    )
+    ciudad = forms.CharField(
+        max_length=100, label='Ciudad',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej: Quito'})
+    )
+    entrenador = forms.CharField(
+        max_length=150, required=False, label='Entrenador',
+        widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Opcional'})
+    )
+    fecha_fundacion = forms.DateField(
+        required=False, label='Fecha de Fundación',
+        widget=forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}, format='%Y-%m-%d')
+    )
+    max_jugadores = forms.IntegerField(
+        min_value=1, initial=20, label='Máximo de Jugadores',
+        widget=forms.NumberInput(attrs={'class': 'form-control'})
+    )
+
+    def __init__(self, *args, deportes=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['deporte'].choices = [('', 'Seleccione un deporte')] + [
+            (d['id'], d['nombre']) for d in deportes
+        ]
+
+    def a_json(self) -> dict:
+        """Datos listos para enviar al Nodo 2"""
+        datos = self.cleaned_data
+        return {
+            'nombre': datos['nombre'],
+            'deporte_id': datos['deporte'],
+            'ciudad': datos['ciudad'],
+            'entrenador': datos.get('entrenador') or '',
+            'fecha_fundacion': datos['fecha_fundacion'].isoformat() if datos.get('fecha_fundacion') else '',
+            'max_jugadores': datos['max_jugadores'],
+        }

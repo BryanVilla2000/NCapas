@@ -1,0 +1,20 @@
+{% extends 'eventos/base.html' %}
+
+{% block title %}Servicio no disponible - Sistema de Eventos Deportivos{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-8 mx-auto">
+        <div class="alert alert-danger">
+            <h2 class="alert-heading">Nodo de negocio no disponible (503)</h2>
+            <p>{{ mensaje }}</p>
+            <hr>
+            <p class="mb-0">
+                La capa de presentación (Nodo 1) no accede a la base de datos de equipos:
+                depende de la capa de lógica de negocio (Nodo 2).
+            </p>
+        </div>
+        <a href="{% url 'eventos:home' %}" class="btn btn-secondary">Volver al inicio</a>
+    </div>
+</div>
+{% endblock %}

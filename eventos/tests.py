@@ -116,3 +116,41 @@ class EquipoApiTests(TestCase):
 
     def test_salud(self):
         self.assertEqual(self.client.get('/api/salud/').json()['estado'], 'ok')
+
+
+class EquipoPresentacionTests(TestCase):
+    """Pruebas del Nodo 1: las vistas solo hablan con el cliente HTTP"""
+
+    EQUIPO = {
+        'id': 1, 'nombre': 'Leones', 'deporte': {'id': 1, 'nombre': 'Fútbol'}, 'ciudad': 'Quito',
+        'entrenador': None, 'fecha_fundacion': '2001-05-10', 'max_jugadores': 20,
+        'jugadores': [], 'total_jugadores': 0, 'fecha_creacion': '2026-01-01T10:00:00+00:00',
+    }
+
+    def test_lista_muestra_equipos_del_nodo_negocio(self):
+        from unittest.mock import patch
+        with patch('eventos.clients.NegocioApiClient._peticion', return_value=[dict(self.EQUIPO)]):
+            r = self.client.get('/equipos/')
+        self.assertContains(r, 'Leones')
+
+    def test_nodo_negocio_caido_devuelve_503(self):
+        import urllib.error
+        from unittest.mock import patch
+        with patch('urllib.request.urlopen', side_effect=urllib.error.URLError('conexión rechazada')):
+            r = self.client.get('/equipos/')
+        self.assertEqual(r.status_code, 503)
+        self.assertContains(r, 'no disponible', status_code=503)
+
+    def test_error_de_negocio_se_muestra_en_formulario(self):
+        from unittest.mock import patch
+
+        def falso(metodo, ruta, datos=None):
+            if ruta == '/deportes/':
+                return [{'id': 1, 'nombre': 'Fútbol'}]
+            raise ValidationError("Ya existe un equipo con el nombre 'Leones'")
+
+        with patch('eventos.clients.NegocioApiClient._peticion', side_effect=falso):
+            r = self.client.post('/equipos/crear/', {
+                'nombre': 'Leones', 'deporte': 1, 'ciudad': 'Quito', 'max_jugadores': 20
+            })
+        self.assertContains(r, 'Ya existe un equipo')

@@ -312,7 +312,6 @@ class EventoService:
         return EventoRepository.remover_participante(evento_id, participante_id)
 
 
-
 class EquipoService:
     """Servicio con lógica de negocio para Equipo / Club"""
 
