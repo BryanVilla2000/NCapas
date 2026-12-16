@@ -31,6 +31,17 @@ DEBUG = os.environ.get('DEBUG', '1') == '1'
 
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', '*').split(',')
 
+# ---------------------------------------------------------------------------
+# DESPLIEGUE EN 3 NODOS
+#   NODE_ROLE=presentacion -> Nodo 1: páginas HTML (llama al Nodo 2 por HTTP)
+#   NODE_ROLE=negocio      -> Nodo 2: API JSON con servicios y repositorios
+#   (Nodo 3 = contenedor PostgreSQL)
+#   Sin NODE_ROLE ("monolito") se sirven ambas partes en un solo proceso.
+# ---------------------------------------------------------------------------
+NODE_ROLE = os.environ.get('NODE_ROLE', 'monolito')
+NEGOCIO_API_URL = os.environ.get('NEGOCIO_API_URL', 'http://localhost:8000/api').rstrip('/')
+NEGOCIO_API_TIMEOUT = float(os.environ.get('NEGOCIO_API_TIMEOUT', '5'))
+
 
 # Application definition
 
@@ -145,3 +156,20 @@ STATICFILES_DIRS = [
 # https://docs.djangoproject.com/en/4.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'nodo': {
+            'format': f'%(asctime)s [NODO {NODE_ROLE.upper()}] %(message)s',
+            'datefmt': '%H:%M:%S',
+        },
+    },
+    'handlers': {
+        'consola': {'class': 'logging.StreamHandler', 'formatter': 'nodo'},
+    },
+    'loggers': {
+        'nodos': {'handlers': ['consola'], 'level': 'INFO', 'propagate': False},
+    },
+}

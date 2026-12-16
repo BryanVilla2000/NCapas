@@ -17,7 +17,24 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path, include
 
-urlpatterns = [
-    path('admin/', admin.site.urls),
-    path('', include('eventos.urls')),
-]
+from django.conf import settings
+
+# Cada nodo publica solo las rutas de su capa.
+if settings.NODE_ROLE == 'negocio':
+    # Nodo 2: API JSON de la capa de lógica de negocio
+    urlpatterns = [
+        path('api/', include('eventos.api_urls')),
+    ]
+elif settings.NODE_ROLE == 'presentacion':
+    # Nodo 1: páginas HTML (capa de presentación)
+    urlpatterns = [
+        path('admin/', admin.site.urls),
+        path('', include('eventos.urls')),
+    ]
+else:
+    # Modo monolito (desarrollo local / tests): todo en un solo proceso
+    urlpatterns = [
+        path('admin/', admin.site.urls),
+        path('api/', include('eventos.api_urls')),
+        path('', include('eventos.urls')),
+    ]

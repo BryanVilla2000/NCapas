@@ -1,8 +1,12 @@
+import logging
+from datetime import date
 from typing import Optional, List
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-from .models import Deporte, Evento, Participante
-from .repositories import DeporteRepository, EventoRepository, ParticipanteRepository
+from .models import Deporte, Equipo, Evento, Participante
+from .repositories import DeporteRepository, EquipoRepository, EventoRepository, ParticipanteRepository
+
+logger = logging.getLogger('nodos')
 
 
 class DeporteService:
@@ -307,3 +311,172 @@ class EventoService:
 
         return EventoRepository.remover_participante(evento_id, participante_id)
 
+
+
+class EquipoService:
+    """Servicio con lógica de negocio para Equipo / Club"""
+
+    MAX_JUGADORES_PERMITIDO = 50
+
+    # ---------- consultas ----------
+
+    @staticmethod
+    def obtener_todos():
+        """Obtener todos los equipos"""
+        logger.info("EquipoService.obtener_todos -> consultando Nodo 3 (datos)")
+        return EquipoRepository.get_all()
+
+    @staticmethod
+    def obtener_por_id(equipo_id: int) -> Optional[Equipo]:
+        """Obtener un equipo por su ID"""
+        logger.info("EquipoService.obtener_por_id(%s) -> consultando Nodo 3 (datos)", equipo_id)
+        return EquipoRepository.get_by_id(equipo_id)
+
+    # ---------- validaciones reutilizables ----------
+
+    @staticmethod
+    def _validar_texto(valor, campo: str) -> str:
+        if valor is None or not str(valor).strip():
+            raise ValidationError(f"El campo '{campo}' es obligatorio")
+        return str(valor).strip()
+
+    @staticmethod
+    def _validar_fecha_fundacion(fecha):
+        if fecha in (None, ''):
+            return None
+        if isinstance(fecha, str):
+            try:
+                fecha = date.fromisoformat(fecha)
+            except ValueError:
+                raise ValidationError("La fecha de fundación no tiene un formato válido (AAAA-MM-DD)")
+        if fecha > timezone.localdate():
+            raise ValidationError("La fecha de fundación no puede estar en el futuro")
+        return fecha
+
+    @staticmethod
+    def _validar_max_jugadores(max_jugadores) -> int:
+        try:
+            max_jugadores = int(max_jugadores)
+        except (TypeError, ValueError):
+            raise ValidationError("El máximo de jugadores debe ser un número entero")
+        if not 1 <= max_jugadores <= EquipoService.MAX_JUGADORES_PERMITIDO:
+            raise ValidationError(
+                f"El máximo de jugadores debe estar entre 1 y {EquipoService.MAX_JUGADORES_PERMITIDO}"
+            )
+        return max_jugadores
+
+    @staticmethod
+    def _validar_deporte(deporte_id) -> Deporte:
+        deporte = DeporteRepository.get_by_id(deporte_id) if deporte_id else None
+        if not deporte:
+            raise ValidationError("Debe seleccionar un deporte válido")
+        return deporte
+
+    @staticmethod
+    def _validar_nombre_unico(nombre: str, equipo_id: int = None) -> str:
+        nombre = EquipoService._validar_texto(nombre, 'nombre')
+        existente = EquipoRepository.get_by_nombre(nombre)
+        if existente and existente.id != equipo_id:
+            raise ValidationError(f"Ya existe un equipo con el nombre '{nombre}'")
+        return nombre
+
+    # ---------- comandos ----------
+
+    @staticmethod
+    def crear(nombre: str, deporte_id: int, ciudad: str, entrenador: str = None,
+              fecha_fundacion=None, max_jugadores=20) -> Equipo:
+        """Crear un nuevo equipo aplicando las reglas de negocio"""
+        logger.info("EquipoService.crear('%s') -> validando reglas de negocio", nombre)
+        nombre = EquipoService._validar_nombre_unico(nombre)
+        deporte = EquipoService._validar_deporte(deporte_id)
+        ciudad = EquipoService._validar_texto(ciudad, 'ciudad')
+        fecha_fundacion = EquipoService._validar_fecha_fundacion(fecha_fundacion)
+        max_jugadores = EquipoService._validar_max_jugadores(max_jugadores)
+
+        equipo = EquipoRepository.create(
+            nombre=nombre,
+            deporte_id=deporte.id,
+            ciudad=ciudad,
+            entrenador=entrenador.strip() if entrenador else None,
+            fecha_fundacion=fecha_fundacion,
+            max_jugadores=max_jugadores,
+        )
+        logger.info("EquipoService.crear -> equipo #%s guardado en Nodo 3 (datos)", equipo.id)
+        return equipo
+
+    @staticmethod
+    def actualizar(equipo_id: int, nombre: str = None, deporte_id: int = None, ciudad: str = None,
+                   entrenador: str = None, fecha_fundacion=None, max_jugadores=None) -> Equipo:
+        """Actualizar un equipo existente aplicando las reglas de negocio"""
+        logger.info("EquipoService.actualizar(%s) -> validando reglas de negocio", equipo_id)
+        equipo = EquipoRepository.get_by_id(equipo_id)
+        if not equipo:
+            raise ValidationError(f"No se encontró el equipo con ID {equipo_id}")
+
+        campos = {}
+        if nombre is not None:
+            campos['nombre'] = EquipoService._validar_nombre_unico(nombre, equipo_id)
+        if ciudad is not None:
+            campos['ciudad'] = EquipoService._validar_texto(ciudad, 'ciudad')
+        if entrenador is not None:
+            campos['entrenador'] = entrenador.strip() or None
+        if fecha_fundacion is not None:
+            campos['fecha_fundacion'] = EquipoService._validar_fecha_fundacion(fecha_fundacion)
+
+        total_jugadores = equipo.jugadores.count()
+        if deporte_id is not None and str(deporte_id) != str(equipo.deporte_id):
+            deporte = EquipoService._validar_deporte(deporte_id)
+            if total_jugadores:
+                raise ValidationError(
+                    "No se puede cambiar el deporte de un equipo que ya tiene jugadores inscritos"
+                )
+            campos['deporte_id'] = deporte.id
+        if max_jugadores is not None:
+            max_jugadores = EquipoService._validar_max_jugadores(max_jugadores)
+            if max_jugadores < total_jugadores:
+                raise ValidationError(
+                    f"El equipo ya tiene {total_jugadores} jugadores; "
+                    f"el máximo no puede ser menor a esa cantidad"
+                )
+            campos['max_jugadores'] = max_jugadores
+
+        return EquipoRepository.update(equipo, **campos)
+
+    @staticmethod
+    def asignar_jugadores(equipo_id: int, participante_ids: List[int]) -> Equipo:
+        """Definir la plantilla del equipo validando cupo y duplicidad por deporte"""
+        logger.info("EquipoService.asignar_jugadores(%s, %s)", equipo_id, participante_ids)
+        equipo = EquipoRepository.get_by_id(equipo_id)
+        if not equipo:
+            raise ValidationError(f"No se encontró el equipo con ID {equipo_id}")
+
+        ids = list(dict.fromkeys(int(i) for i in participante_ids))
+        if len(ids) > equipo.max_jugadores:
+            raise ValidationError(
+                f"El equipo '{equipo.nombre}' admite máximo {equipo.max_jugadores} jugadores "
+                f"(se intentó inscribir {len(ids)})"
+            )
+
+        for participante_id in ids:
+            participante = ParticipanteRepository.get_by_id(participante_id)
+            if not participante:
+                raise ValidationError(f"No se encontró el participante con ID {participante_id}")
+            otros = EquipoRepository.get_equipos_de_jugador(participante_id, equipo.deporte_id) \
+                .exclude(pk=equipo.id)
+            if otros.exists():
+                raise ValidationError(
+                    f"{participante.nombre_completo} ya juega en '{otros.first().nombre}' "
+                    f"({equipo.deporte.nombre}); un jugador solo puede estar en un equipo por deporte"
+                )
+
+        EquipoRepository.set_jugadores(equipo, ids)
+        return EquipoRepository.get_by_id(equipo_id)
+
+    @staticmethod
+    def eliminar(equipo_id: int) -> bool:
+        """Eliminar un equipo"""
+        logger.info("EquipoService.eliminar(%s)", equipo_id)
+        equipo = EquipoRepository.get_by_id(equipo_id)
+        if not equipo:
+            raise ValidationError(f"No se encontró el equipo con ID {equipo_id}")
+        return EquipoRepository.delete(equipo_id)
