@@ -50,6 +50,4 @@ Thumbs.db
 .env
 .env.local
 
-# Docker
-.dockerignore
 

@@ -1,6 +1,6 @@
 from typing import List, Optional
 from django.db.models import QuerySet
-from .models import Deporte, Evento, Participante, EventoParticipante
+from .models import Deporte, Equipo, Evento, Participante, EventoParticipante
 
 
 class DeporteRepository:
@@ -205,3 +205,68 @@ class EventoRepository:
         except EventoParticipante.DoesNotExist:
             return False
 
+
+
+class EquipoRepository:
+    """Repositorio para operaciones de acceso a datos de Equipo"""
+
+    @staticmethod
+    def get_all() -> QuerySet[Equipo]:
+        """Obtener todos los equipos (con su deporte y jugadores precargados)"""
+        return Equipo.objects.select_related('deporte').prefetch_related('jugadores')
+
+    @staticmethod
+    def get_by_id(equipo_id: int) -> Optional[Equipo]:
+        """Obtener un equipo por su ID"""
+        try:
+            return EquipoRepository.get_all().get(pk=equipo_id)
+        except Equipo.DoesNotExist:
+            return None
+
+    @staticmethod
+    def get_by_nombre(nombre: str) -> Optional[Equipo]:
+        """Obtener un equipo por su nombre (sin distinguir mayúsculas)"""
+        return Equipo.objects.filter(nombre__iexact=nombre).first()
+
+    @staticmethod
+    def get_by_deporte(deporte_id: int) -> QuerySet[Equipo]:
+        """Obtener los equipos de un deporte"""
+        return EquipoRepository.get_all().filter(deporte_id=deporte_id)
+
+    @staticmethod
+    def get_equipos_de_jugador(participante_id: int, deporte_id: int) -> QuerySet[Equipo]:
+        """Equipos de un deporte en los que ya juega un participante"""
+        return Equipo.objects.filter(deporte_id=deporte_id, jugadores__id=participante_id)
+
+    @staticmethod
+    def create(nombre: str, deporte_id: int, ciudad: str, entrenador: str = None,
+               fecha_fundacion=None, max_jugadores: int = 20) -> Equipo:
+        """Crear un nuevo equipo"""
+        return Equipo.objects.create(
+            nombre=nombre,
+            deporte_id=deporte_id,
+            ciudad=ciudad,
+            entrenador=entrenador,
+            fecha_fundacion=fecha_fundacion,
+            max_jugadores=max_jugadores,
+        )
+
+    @staticmethod
+    def update(equipo: Equipo, **campos) -> Equipo:
+        """Actualizar los campos indicados de un equipo"""
+        for campo, valor in campos.items():
+            setattr(equipo, campo, valor)
+        equipo.save()
+        return equipo
+
+    @staticmethod
+    def set_jugadores(equipo: Equipo, participante_ids: List[int]) -> Equipo:
+        """Reemplazar la lista de jugadores de un equipo"""
+        equipo.jugadores.set(participante_ids)
+        return equipo
+
+    @staticmethod
+    def delete(equipo_id: int) -> bool:
+        """Eliminar un equipo por su ID"""
+        borrados, _ = Equipo.objects.filter(pk=equipo_id).delete()
+        return borrados > 0
